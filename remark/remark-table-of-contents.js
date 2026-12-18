@@ -9,27 +9,32 @@ const defaultOptions = {
   skip: []
 };
 
+const escapeRegExp = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 const remarkTableOfContents = (options) => (tree, file) => {
-  options = { ...defaultOptions, ...options };
-  options.skip.push(options.heading);
-  options.skip = new RegExp(`^(${options.skip.join("|")})$`, "u");
+  const { heading, startDepth, skip } = { ...defaultOptions, ...options };
+  const skipPattern = new RegExp(`^(${[...skip, escapeRegExp(heading)].join("|")})$`, "u");
 
   let insertTableOfContents;
 
   const tableOfContents = list("unordered");
   let currentList = tableOfContents;
   const listStack = [currentList];
-  let currentDepth = options.startDepth;
+  let currentDepth = startDepth;
 
   visit(tree, "heading", (headingNode, index, parent) => {
     const headingText = nodeToString(headingNode);
 
-    if (headingText === options.heading) {
-      headingNode.data = {
-        hProperties: {
-          className: ["toc-heading"]
-        }
-      };
+    if (headingText === heading) {
+      headingNode.data ??= {};
+      headingNode.data.hProperties ??= {};
+      const existingClasses = headingNode.data.hProperties.className;
+      headingNode.data.hProperties.className = Array.isArray(existingClasses)
+        ? [...existingClasses, "toc-heading"]
+        : existingClasses
+          ? [existingClasses, "toc-heading"]
+          : ["toc-heading"];
+
       tableOfContents.data = {
         hProperties: {
           className: ["toc"]
@@ -41,11 +46,11 @@ const remarkTableOfContents = (options) => (tree, file) => {
       };
     }
 
-    if (headingNode.depth < options.startDepth) {
+    if (headingNode.depth < startDepth) {
       return;
     }
 
-    if (options.skip.test(headingText)) {
+    if (skipPattern.test(headingText)) {
       return;
     }
 
@@ -69,7 +74,7 @@ const remarkTableOfContents = (options) => (tree, file) => {
   if (insertTableOfContents) {
     insertTableOfContents();
   } else {
-    file.message(`Table of Contents not added. Add a heading with the text "${options.heading}" or set the 'heading' option to use a different heading.`);
+    file.message(`Table of Contents not added. Add a heading with the text "${heading}" or set the 'heading' option to use a different heading.`);
   }
 };
 
